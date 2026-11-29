@@ -14,7 +14,7 @@ import tools.jackson.databind.ObjectReader;
 import tools.jackson.dataformat.csv.CsvSchema;
 
 import java.io.IOException;
-import java.io.Reader;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -60,8 +60,8 @@ public class CsvFileParser implements FileParser {
     }
 
     private List<CsvProductRow> readRows(Path file) throws IOException {
-        try (Reader reader = Files.newBufferedReader(file);
-             MappingIterator<CsvProductRow> rows = rowReader.readValues(reader)) {
+        try (InputStream in = Files.newInputStream(file);
+             MappingIterator<CsvProductRow> rows = rowReader.readValues(in)) {
             return rows.readAll();
         }
     }

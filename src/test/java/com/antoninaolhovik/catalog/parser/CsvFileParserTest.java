@@ -22,7 +22,8 @@ class CsvFileParserTest {
     private static final String MULTIPLE_ROWS = "csv/multiple-rows/products_PARTNER-A_2026-03-23.csv";
     private static final String EMPTY_OPTIONAL = "csv/empty-optional/products_PARTNER-B_2026-03-20.csv";
     private static final String REORDERED_COLUMNS = "csv/reordered-columns/products_PARTNER-A_2026-03-23.csv";
-    private static final String BAD_VALUE = "csv/bad-value/products_PARTNER-A_2026-03-23.csv";
+    private static final String WITH_BOM = "csv/bom/products_PARTNER-A_2026-03-23.csv";
+    private static final String BAD_VALUE ="csv/bad-value/products_PARTNER-A_2026-03-23.csv";
     private static final String BAD_FILE_NAME = "csv/bad-file-name/catalog.csv";
 
     private final CsvFileParser parser =
@@ -86,6 +87,15 @@ class CsvFileParserTest {
         ProductDto fromOriginal = parser.parse(resource(ALL_FIELDS)).products().getFirst();
 
         assertThat(fromReordered).isEqualTo(fromOriginal);
+    }
+
+    @Test
+    void shouldIgnoreUtf8BomBeforeHeader() {
+        ProductDto fromBom = parser.parse(resource(WITH_BOM)).products().getFirst();
+        ProductDto fromOriginal = parser.parse(resource(ALL_FIELDS)).products().getFirst();
+
+        assertThat(fromBom.name()).isEqualTo("Apple Fruit");
+        assertThat(fromBom).isEqualTo(fromOriginal);
     }
 
     @Test
