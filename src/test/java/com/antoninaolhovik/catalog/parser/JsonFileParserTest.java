@@ -68,6 +68,14 @@ class JsonFileParserTest {
     }
 
     @Test
+    void shouldThrowJsonParsingExceptionWhenContentIsNull() {
+        assertThatThrownBy(() -> parser.parse(resource("json/null_content.json")))
+                .isInstanceOf(JsonParsingException.class)
+                .hasMessageContaining("null_content.json")
+                .hasMessageContaining("no export object");
+    }
+
+    @Test
     void shouldThrowJsonParsingExceptionWhenFileIsMissing() {
         assertThatThrownBy(() -> parser.parse(Path.of("does-not-exist.json")))
                 .isInstanceOf(JsonParsingException.class);

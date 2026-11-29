@@ -34,6 +34,10 @@ public class JsonFileParser implements FileParser {
         try {
             String content = Files.readString(file);
             ProductExportFileDto dto = jsonMapper.readValue(content, ProductExportFileDto.class);
+            if (dto == null) {
+                throw new JsonParsingException(file.getFileName().toString(),
+                        new IllegalArgumentException("file contains no export object"));
+            }
             log.debug("Parsed {} products from {} (partner {})",
                     dto.products() == null ? 0 : dto.products().size(), file.getFileName(), dto.partnerId());
             return dto;
