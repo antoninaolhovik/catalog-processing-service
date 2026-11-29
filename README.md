@@ -6,26 +6,25 @@ to `processed/` or `failed/`.
 
 - Task description: [docs/TASK.md](docs/TASK.md)
 
-## Steps (git tags)
+## Steps (branches)
 
-| Tag | Step | Main topics |
+Each step has its own branch. Every branch is built on the previous one, so `git diff step-02-model step-03-parser`
+shows exactly what one step adds.
+
+| Branch | Step | Main topics |
 |---|---|---|
-| `step-1` (branch) | Environment & configuration | `@ConfigurationProperties`, `@PostConstruct`, Docker Compose PostgreSQL, Testcontainers |
-| `step-2` | Modeling & data mapping | records, JPA entities, Jackson JSON/CSV config, `@Qualifier` |
-| `step-3` | Parsing layer | Strategy, Factory/Resolver, `List<>` injection |
-| `step-4` | File scanner & mover | `java.nio.file` |
-| `step-5` | Validation | Bean Validation, Composite + Strategy, `Clock` |
-| `step-6` | Persistence | Spring Data JPA, upsert, `@Transactional` |
-| `step-7` | Concurrent processing | `ExecutorService`, `CompletableFuture`, `@PreDestroy`, `REQUIRES_NEW` |
-| `step-8` | Scheduling & logging | `@Scheduled`, Logback + MDC, sample files |
-| – | Step 9: DB structure (Flyway) | described in TASK.md, no reference code yet |
-| – | Step 10: Transactions | described in TASK.md, no reference code yet |
+| [`step-01-environment`](https://github.com/antoninaolhovik/catalog-processing-service/tree/step-01-environment) | Environment & configuration | `@ConfigurationProperties`, `@PostConstruct`, Docker Compose PostgreSQL, Testcontainers |
+| [`step-02-model`](https://github.com/antoninaolhovik/catalog-processing-service/tree/step-02-model) | Modeling & data mapping | records, JPA entities, Jackson JSON/CSV config, `@Qualifier` |
+| [`step-03-parser`](https://github.com/antoninaolhovik/catalog-processing-service/tree/step-03-parser) | Parsing layer | Strategy, Resolver, `List<>` injection, `FileFormat` enum, header-based CSV |
+| `step-04-scanner` | File scanner & mover | `java.nio.file` |
+| `step-05-validation` | Validation | Bean Validation, Composite + Strategy, `Clock` |
+| `step-06-persistence` | Persistence | Spring Data JPA, upsert, `@Transactional` |
+| `step-07-concurrency` | Concurrent processing | `ExecutorService`, `CompletableFuture`, `@PreDestroy`, `REQUIRES_NEW` |
+| `step-08-scheduling` | Scheduling & logging | `@Scheduled`, Logback + MDC, sample files |
+| `step-09-db-schema` | DB structure | Flyway migrations, constraints |
+| `step-10-transactions` | Transactions | explicit transaction boundaries, commit and rollback tests |
 
-
-Step 1 is a **branch**, not a tag, built on the initial Spring Initializr commit. It includes the Step 1
-fixes that originally came with the first `step-2` commits (relative paths, SLF4J logging, Lombok `provided`
-scope), so `./mvnw test` passes. The branch is not an ancestor of `step-2`, so `git diff step-1 step-2` works,
-but commit ranges such as `step-1..step-2` also list the original Step 1 commits.
+Steps without a link are not written yet.
 
 ## Run
 
@@ -46,4 +45,4 @@ docker compose down         # stop the DB (add -v to also delete the data volume
 - The JVM runs with `-Duser.timezone=UTC` (set in `pom.xml`), because PostgreSQL rejects legacy zone names
   such as `Europe/Kiev`. If you run the app from the IDE, add the same VM option.
 
-From `step-1` on, the app uses PostgreSQL. The tags `step-2` … `step-8` still use the original in-memory H2 setup.
+All steps use PostgreSQL (Docker locally, Testcontainers in tests).
