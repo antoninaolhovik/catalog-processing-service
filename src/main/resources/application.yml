@@ -14,3 +14,4 @@ file-processing:
   input-dir: "data/input-folder"
   processed-dir: "data/processed-folder"
   failed-dir: "data/failed-folder"
+  max-export-age-days: 30

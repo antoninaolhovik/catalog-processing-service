@@ -9,6 +9,7 @@ import java.nio.file.Path;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +26,8 @@ public class FileProcessingProperties {
     private String processedDir;
     @NotBlank
     private String failedDir;
+    @Positive
+    private int maxExportAgeDays;
 
     @PostConstruct
     public void init() {
@@ -35,6 +38,7 @@ public class FileProcessingProperties {
         } catch (IOException e) {
             throw new IllegalStateException("Could not create working directories", e);
         }
-        log.info("inputDir - {}, processedDir - {}, failedDir - {}", inputDir, processedDir, failedDir);
+        log.info("inputDir - {}, processedDir - {}, failedDir - {}, maxExportAgeDays - {}",
+                inputDir, processedDir, failedDir, maxExportAgeDays);
     }
 }
