@@ -17,7 +17,7 @@ shows exactly what one step adds.
 | [`step-02-model`](https://github.com/antoninaolhovik/catalog-processing-service/tree/step-02-model) | Modeling & data mapping | records, JPA entities, Jackson JSON/CSV config, `@Qualifier` |
 | [`step-03-parser`](https://github.com/antoninaolhovik/catalog-processing-service/tree/step-03-parser) | Parsing layer | Strategy, Resolver, `List<>` injection, `FileFormat` enum, header-based CSV |
 | [`step-04-scanner`](https://github.com/antoninaolhovik/catalog-processing-service/tree/step-04-scanner) | File scanner & mover | `java.nio.file`, `DirectoryStream` + glob, `Files.move`, interfaces for DI |
-| `step-05-validation` | Validation | Bean Validation, Composite + Strategy, `Clock` |
+| [`step-05-validation`](https://github.com/antoninaolhovik/catalog-processing-service/tree/step-05-validation) | Validation | Bean Validation, Composite + Strategy, `Clock` |
 | `step-06-persistence` | Persistence | Spring Data JPA, upsert, `@Transactional` |
 | `step-07-concurrency` | Concurrent processing | `ExecutorService`, `CompletableFuture`, `@PreDestroy`, `REQUIRES_NEW` |
 | `step-08-scheduling` | Scheduling & logging | `@Scheduled`, Logback + MDC, sample files |
