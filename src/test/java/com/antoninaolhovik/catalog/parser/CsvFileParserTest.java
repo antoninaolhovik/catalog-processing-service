@@ -25,6 +25,7 @@ class CsvFileParserTest {
     private static final String WITH_BOM = "csv/bom/products_PARTNER-A_2026-03-23.csv";
     private static final String BAD_VALUE ="csv/bad-value/products_PARTNER-A_2026-03-23.csv";
     private static final String BAD_FILE_NAME = "csv/bad-file-name/catalog.csv";
+    private static final String MISSPELLED_HEADER = "csv/misspelled-header/products_PARTNER-A_2026-03-23.csv";
 
     private final CsvFileParser parser =
             new CsvFileParser(new JacksonConfig().csvObjectMapper(), new FileNameParser());
@@ -103,6 +104,13 @@ class CsvFileParserTest {
         assertThatThrownBy(() -> parser.parse(resource(BAD_VALUE)))
                 .isInstanceOf(CsvParsingException.class)
                 .hasMessageContaining("products_PARTNER-A_2026-03-23.csv");
+    }
+
+    @Test
+    void shouldThrowCsvParsingExceptionForUnknownHeader() {
+        assertThatThrownBy(() -> parser.parse(resource(MISSPELLED_HEADER)))
+                .isInstanceOf(CsvParsingException.class)
+                .hasMessageContaining("Nmae");
     }
 
     @Test

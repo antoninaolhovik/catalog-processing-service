@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.MappingIterator;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
@@ -33,7 +34,9 @@ public class CsvFileParser implements FileParser {
     private final FileNameParser fileNameParser;
 
     public CsvFileParser(@Qualifier("csvObjectMapper") ObjectMapper csvMapper, FileNameParser fileNameParser) {
-        this.rowReader = csvMapper.readerFor(CsvProductRow.class).with(SCHEMA);
+        this.rowReader = csvMapper.readerFor(CsvProductRow.class)
+                .with(SCHEMA)
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         this.fileNameParser = fileNameParser;
     }
 
