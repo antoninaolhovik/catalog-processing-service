@@ -14,6 +14,3 @@ file-processing:
   input-dir: "data/input-folder"
   processed-dir: "data/processed-folder"
   failed-dir: "data/failed-folder"
-  cron: "0 */5 * * * *"
-  thread-pool-size: 10
-  max-export-age-days: 30
