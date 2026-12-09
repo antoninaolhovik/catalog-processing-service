@@ -1,7 +1,8 @@
 # Catalog File Processing Service — Task Description (v2)
 
 > v2 is based on the reference implementation in this repository (branch `step-1`, tags `step-2` … `step-8`).
-> Changes from v1: PostgreSQL in Docker from Step 1; two new database steps (9 and 10);
+> Changes from v1: PostgreSQL in Docker from Step 1; Step 6 is split into 6.1 (schema under Flyway), 6.2 (import service)
+> and 6.3 (explicit transactions); Step 9 changes the schema once more (brands);
 > class names, signatures, and acceptance criteria now match the reference code.
 > Kafka is out of scope.
 
@@ -29,8 +30,8 @@ The service:
 | Filesystem | `java.nio.file`: `Files`, `Path`, `DirectoryStream`, `StandardCopyOption` |
 | Date & time | `java.time`: `Instant`, `LocalDate`, `Clock`, `Duration`, `ZoneOffset` |
 | Concurrency | `ExecutorService`, `CompletableFuture` (optional: virtual threads) |
-| Database | **PostgreSQL 16+ in Docker (docker compose)**, Spring Data JPA / Hibernate, **Flyway** (from Step 9) |
-| Tests | JUnit 5, Mockito, AssertJ, `@DataJpaTest`; **Testcontainers PostgreSQL** (required from Step 9) |
+| Database | **PostgreSQL 16+ in Docker (docker compose)**, Spring Data JPA / Hibernate, **Flyway** (from Step 6.1) |
+| Tests | JUnit 5, Mockito, AssertJ, `@DataJpaTest`; **Testcontainers PostgreSQL** (from Step 1) |
 | Misc | Lombok, records, SLF4J + Logback (MDC) |
 
 > Note: v1 listed OpenCSV. The reference implementation uses Jackson CSV only, so do not add the
@@ -106,10 +107,10 @@ file name is a `LocalDate`. Convert it to an `Instant` at the start of the day i
 | Manage application lifecycle via a framework | Steps 1, 7, 8 (+ Docker in Step 1) | `@PostConstruct` directory creation; `@Validated @ConfigurationProperties` (fail-fast on startup); `@PreDestroy` graceful executor shutdown; `@EnableScheduling` / `@Scheduled`; optionally `spring-boot-docker-compose` to manage the DB container lifecycle |
 | Implement framework dependency injection principles | All steps, mostly 2, 3, 5 | constructor injection only; `List<FileParser>` injection; `@Qualifier("csvObjectMapper")`; `@Bean` + `@Primary` composite validator; `Clock` bean; interfaces (`FileScanner`, `FileMover`) for testability |
 | Use design patterns to create new structures | Steps 3, 5, 7 | Strategy (`FileParser`, `ProductExportValidator`), Factory/Resolver (`FileParserFactory`), Composite (`CompositeProductExportValidator`), static factory methods + cached instance (`ValidationResult.ok()`, `ProcessingResult.success()`), Value Object (records) |
-| Manipulate date and time with language APIs | Steps 2, 3, 5, 6 | `Instant` vs `LocalDate`, `LocalDate → Instant` (`atStartOfDay(ZoneOffset.UTC)`), `Duration`, an injected `Clock` and `Clock.fixed()` in tests, date-range rules |
+| Manipulate date and time with language APIs | Steps 2, 3, 5, 6.2 | `Instant` vs `LocalDate`, `LocalDate → Instant` (`atStartOfDay(ZoneOffset.UTC)`), `Duration`, an injected `Clock` and `Clock.fixed()` in tests, date-range rules |
 | Implement concurrency (bonus, from v1) | Step 7 | fixed thread pool, `CompletableFuture.supplyAsync/allOf/orTimeout`, per-file isolation, `REQUIRES_NEW` race handling for categories |
-| Implement and modify database structure | Step 9 | Flyway baseline + migration scripts, constraints, normalization, data-validation checks |
-| Wrap queries into transactions | Step 6 (introduction) + Step 10 (new) | explicit transaction boundaries, `TransactionTemplate`, propagation, commit and rollback tests |
+| Implement and modify database structure | Steps 6.1, 6.3, 9 | Flyway baseline `V1` + migration scripts (`V2` constraints, `V3` import audit, `V4`/`V5` brands expand/contract on existing data), `ddl-auto: validate`, constraint-violation tests (6.1), migration test on seeded data (9) |
+| Wrap queries into transactions | Steps 6.2 (introduction), 6.3, 7 | `@Transactional` import (one transaction per file), `TransactionTemplate`, `REQUIRES_NEW` for the `FAILED` audit record and for categories, `readOnly`, file move after commit, commit and rollback tests |
 
 ## 5. General rules for every step
 
@@ -212,7 +213,27 @@ startup, validate the configuration, log it, and create the working directories.
 
 > Review note: the reference tag `step-5` does not check that `specialTo` is not in the past yet. The student should implement it.
 
-## Step 6. Persistence service and first transaction boundary
+## Step 6.1. Database schema under Flyway
+
+**Goal:** stop relying on `ddl-auto` and manage the schema with migration scripts. Then change the schema for
+new requirements. Nothing writes to the DB before Step 6.2, so V2 needs no data clean-up; a migration on a DB that
+already has data is Step 9.
+
+**What to do**
+- Add Flyway (`spring-boot-starter-flyway` + `flyway-database-postgresql`). Switch `ddl-auto` to `validate`
+  (main and test config). Set `spring.flyway.baseline-on-migrate: true` for a local DB that Hibernate already created.
+- `V1__baseline.sql`: the schema Hibernate generated in Steps 1–5 (`products`, `categories`, `product_categories`).
+- `V2__product_constraints.sql`:
+  - `UNIQUE (partner_id, sku)`, `CHECK (price > 0)`, `CHECK` special price `> 0` and `< price`,
+    `CHECK` special price needs both dates and `special_from < special_to`
+  - an index on `product_categories(product_id)` (the primary key `(category_id, product_id)` already covers lookups by category)
+
+**Done when** (Testcontainers PostgreSQL)
+- The application starts with `ddl-auto: validate`.
+- Inserting an invalid row (duplicate SKU for one partner, `price = 0`, `special_price >= price`, special price without
+  dates, `special_from` after `special_to`) fails with the matching constraint. The same SKU for two partners is allowed.
+
+## Step 6.2. Import service and first transaction boundary
 
 **What to do**
 - `CategoryRepository.findByName`.
@@ -220,13 +241,41 @@ startup, validate the configuration, log it, and create the working directories.
   - Upsert: `findBySkuAndPartnerId`. If found, update the product; otherwise create a new one.
   - Map the fields, set `partnerId`, `sourceFileName`, and `importedAt = Instant.now(clock)`.
   - Resolve categories by name (find or create) and call `product.replaceCategories(...)`.
-- Explain in the PR why the whole file is imported in **one** transaction. This is the starting point for Step 10.
+- Explain why the whole file is imported in **one** transaction. This is the starting point for Step 6.3.
 
 **Done when** (`@DataJpaTest`)
 - An import persists all fields correctly, including categories and `importedAt` from a fixed `Clock`.
 - Importing the same SKU for the same partner twice updates the row (count stays 1).
 - The same SKU for different partners creates 2 rows.
 - Two products in one file that share a new category produce one category row.
+- A failure at product N of M saves **0** products from that file.
+
+## Step 6.3. Explicit transactions and import audit
+
+**Goal:** make the transaction boundaries explicit, so that one file import is **atomic** and its audit record stays
+consistent, and prove it with commit and rollback tests.
+
+**Analysis (write it in the doc)**
+- List the queries done per file: find/insert categories, find/upsert products, insert/update `import_batches`.
+- Products + category links + the `SUCCESS` batch for one file → **one transaction**.
+- The `FAILED` batch record must survive the rollback of the product writes → a separate `REQUIRES_NEW` transaction.
+
+**What to do**
+- `V3__import_batches.sql`: `import_batches(id, file_name, partner_id, export_date, status, total_products,
+  error_message, started_at, finished_at)`, `products.last_import_batch_id → import_batches.id`, and an index on the FK.
+  Entity `ImportBatch` + `ImportBatchRepository`.
+- `ImportTransactionService` uses `TransactionTemplate` (programmatic) to wrap: create the batch `IN_PROGRESS` →
+  upsert all products → mark the batch `SUCCESS`.
+- On any exception the template rolls back, and a separate `REQUIRES_NEW` call records the batch as `FAILED`
+  with the error message.
+- `@Transactional(readOnly = true)` on read-only queries; `rollbackFor` where checked exceptions can be thrown.
+- Avoid the self-invocation pitfall (`@Transactional` on a method called from the same bean has no effect).
+
+**Done when** (Testcontainers PostgreSQL)
+- Commit: a valid file → all products, the category links, and a `SUCCESS` batch are visible from a **new** transaction.
+- Rollback: a failure at product N of M → **0** products from that file, existing rows unchanged, and a `FAILED`
+  batch with the error is present.
+- A re-import of an updated file that fails midway leaves the previous product values intact.
 
 ## Step 7. Concurrent file processing
 
@@ -236,12 +285,15 @@ startup, validate the configuration, log it, and create the working directories.
 - `ExecutorConfig`: an `ExecutorService` bean (pool size from properties) and a `@PreDestroy` method that calls `shutdown()` + `awaitTermination(30s)` + `shutdownNow()` as a fallback.
 - `FileProcessingOrchestrator.processAllFiles()`: scan → `CompletableFuture.supplyAsync(..., executor).orTimeout(timeout).exceptionally(...)` for each file → `allOf().join()` → log a summary (total, success, failed). Add the `file-processing-timeout-minutes` property.
 - Concurrency-safe category creation: two threads may insert the same new category at the same time. Use `CategoryInsertService.findOrCreate` with `@Transactional(propagation = REQUIRES_NEW)` and `saveAndFlush`. `CategoryService.getOrCreate` catches `DataIntegrityViolationException` and re-reads the category in the caller's transaction.
+- Move the file to `processed/` only **after** the import transaction commits, and to `failed/` after a rollback.
+  Moving a file is not transactional: explain what happens if the move fails.
 - Try it: switch the pool to `Executors.newVirtualThreadPerTaskExecutor()` and compare.
 
 **Done when**
 - 5 files (3 valid, 2 invalid) → 3 in `processed/`, 2 in `failed/` with `.error` files.
 - An exception while parsing one file does not affect the others.
 - A concurrent duplicate category insert is handled (retry test).
+- The file goes to `processed/` only after a successful commit and to `failed/` after a rollback.
 - The executor shuts down without hanging threads (add a test for the `@PreDestroy` logic; the reference does not have one yet).
 
 ## Step 8. Scheduling, logging, end-to-end
@@ -258,67 +310,22 @@ startup, validate the configuration, log it, and create the working directories.
 
 ---
 
-## Step 9 (NEW). Implement and modify the database structure
+## Step 9. Change the schema without breaking the running application (brands)
 
-**Goal:** stop relying on `ddl-auto` and manage the schema explicitly. Then change the schema to meet new requirements **without losing or breaking existing data**.
-
-**New requirements**
-1. **Data integrity:**
-   - a SKU is unique per partner in the DB, not just in the service: `UNIQUE (partner_id, sku)`
-   - `CHECK (price > 0)`, `CHECK (special_price IS NULL OR special_price < price)`, `CHECK (special_from IS NULL OR special_to IS NULL OR special_from < special_to)`
-2. **Brand as an entity** (v1 already said "maps to Brand entity"): move the free-text `products.brand` to a `brands(id, name UNIQUE)` table with `products.brand_id` FK.
-3. **Import audit:** add a table `import_batches(id, file_name, partner_id, export_date, status, total_products, error_message, started_at, finished_at)`, and link `products.last_import_batch_id → import_batches.id`.
-4. **Performance:** add indexes for the main lookups, for example `products(partner_id, sku)` (already covered by the unique constraint) and `product_categories(category_id)`. Explain each index in the PR.
+**Goal:** a second, bigger schema change on a database that already has real data from Step 8, done so that the
+running application keeps working during the change.
 
 **What to do**
-- Add Flyway (`spring-boot-starter-flyway` + `flyway-database-postgresql`). Switch `ddl-auto` to `validate`.
-- `V1__baseline.sql`: the schema exactly as Hibernate generated it in Steps 1–8, for `products`, `categories`, and `product_categories` (use `baseline-on-migrate` for an existing local DB).
-- `V2__product_constraints.sql`: first **clean or deduplicate** any data that would violate the constraints (keep the latest `imported_at` per `(partner_id, sku)`), then add the constraints.
-- `V3__brands.sql`: expand → migrate → contract:
-  - create `brands`, `INSERT INTO brands SELECT DISTINCT trim(brand) ...`, add `brand_id`, back-fill it with an `UPDATE ... FROM brands`, and add the FK
-  - drop `products.brand` in a later migration (`V4`) once the code no longer uses it. Explain why expand/contract keeps the running application compatible.
-- `V5__import_batches.sql`: create the table, the FK, and the indexes.
-- Update the entities and repositories (`Brand`, `BrandRepository`, `ImportBatch`, `ImportBatchRepository`). Hibernate `validate` must pass.
-- Tests run against **real PostgreSQL via Testcontainers** (`@ServiceConnection`), so migrations and constraints are actually exercised.
+- `V4__brands.sql` (expand + migrate): create `brands(id, name UNIQUE)`, `INSERT INTO brands SELECT DISTINCT trim(brand) ...`,
+  add `products.brand_id`, back-fill it with `UPDATE ... FROM brands`, and add the FK.
+- Update the code to use `Brand` / `BrandRepository` (find or create, like categories).
+- `V5__drop_product_brand.sql` (contract): drop `products.brand` once the code no longer uses it.
+  Explain why expand/contract keeps the running application compatible.
 
-**Outcomes / Done when**
-- **Updated schema definitions:** migration scripts `V1…V5` + updated entities; the app starts with `ddl-auto: validate`.
-- **Migration scripts adjusting existing structures:** `V2`–`V4` migrate a DB that already contains data. A test seeds data with the V1 schema (Flyway `target`), migrates to the latest version, and checks the result.
-- **Data validation results confirming structural consistency:** a `SchemaConsistencyTest` (or SQL script plus results in the PR) that shows:
-  - the row counts of products and categories are unchanged after the migration
-  - every non-null legacy brand is linked to a `brands` row, and there are no orphan FKs
-  - no duplicate `(partner_id, sku)` rows
-  - inserting an invalid row (duplicate SKU, `price <= 0`, `special_price >= price`) fails with a constraint violation
-
-## Step 10 (NEW). Wrap queries in transactions for data consistency
-
-**Goal:** design explicit transaction boundaries so that one file import is **atomic** and its audit record stays consistent, and prove it with commit and rollback tests.
-
-**Analysis (write it in the PR description)**
-- List the queries done per file: find/insert brand, find/insert categories, find/upsert products, insert/update `import_batches`.
-- Decide which queries must commit or roll back together and which must not:
-  - products + categories links + the `SUCCESS` batch for one file → **one transaction**
-  - category or brand creation under concurrency → its own `REQUIRES_NEW` transaction (already the case for categories); explain why
-  - the `FAILED` batch record must survive the rollback of the product writes → a separate transaction
-  - moving the file on disk is not transactional. Do it **after commit** (or in `TransactionSynchronization.afterCommit`) and explain what happens if the move fails.
-
-**What to do**
-- Refactor the data access layer to use **explicit** transactions:
-  - an `ImportTransactionService` (or similar) that uses `TransactionTemplate` (programmatic) to wrap: create the batch `IN_PROGRESS` → upsert all products → mark the batch `SUCCESS`
-  - on any exception: the template rolls back, and a separate `REQUIRES_NEW` call records the batch as `FAILED` with the error message
-  - `@Transactional(readOnly = true)` on read-only queries; set `rollbackFor` explicitly where checked exceptions can be thrown
-  - avoid the self-invocation pitfall (`@Transactional` on a method called from the same bean has no effect). Explain how your design avoids it.
-- Optional: choose an isolation level and justify it, or use optimistic locking (`@Version` on `Product`) for concurrent updates of the same SKU coming from two files.
-
-**Outcomes / Done when**
-- **Transactional logic that groups related queries:** one file = one atomic unit of work; the audit record is consistent with the data.
-- **Data access layer refactored to use explicit transactions:** no implicit or class-level `@Transactional` left where it hides the boundary.
-- **Tests covering commit and rollback scenarios** (Testcontainers PostgreSQL):
-  - commit: a valid file → all products, the category links, and a `SUCCESS` batch are visible from a **new** transaction
-  - rollback: a failure injected at product N of M (for example a mocked repository or a constraint violation from Step 9) → **0** products from that file, existing rows unchanged, and a `FAILED` batch with the error is present
-  - partial-write protection: a re-import of an updated file that fails midway leaves the previous product values intact
-  - category creation in `REQUIRES_NEW` is not rolled back with the outer transaction (explain whether that is desired)
-  - the file goes to `processed/` only after a successful commit and to `failed/` after a rollback
+**Done when**
+- A migration test seeds data at V3, migrates to the latest version and checks: the product count is unchanged,
+  every non-null legacy brand is linked to a `brands` row, and there are no orphan FKs.
+- The application starts with `ddl-auto: validate`.
 
 ---
 
@@ -327,6 +334,8 @@ startup, validate the configuration, log it, and create the working directories.
 1. REST endpoint `POST /api/import/trigger` to start processing manually, and `GET /api/import-batches` to view the audit records.
 2. Containerize the application itself (multi-stage `Dockerfile`) and run app + DB with one `docker compose up`.
 3. A new strategy, `FileSource` (`LocalFileSource`, `S3FileSource`), to read files from S3.
+4. Choose a transaction isolation level and justify it, or use optimistic locking (`@Version` on `Product`) for
+   concurrent updates of the same SKU coming from two files.
 
 ## Out of scope
 

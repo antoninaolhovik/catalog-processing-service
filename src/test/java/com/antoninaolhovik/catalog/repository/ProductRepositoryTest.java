@@ -12,11 +12,11 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Set;
 
+import static com.antoninaolhovik.catalog.repository.TestEntities.createTestProduct;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DataJpaTest
@@ -32,7 +32,7 @@ class ProductRepositoryTest {
 
     @Test
     void shouldSaveAndReadProductWithCategories() {
-        Product product = newProduct("802999", "PARTNER-A");
+        Product product = createTestProduct("802999", "PARTNER-A");
         product.addCategory(new Category("Fruits"));
         product.addCategory(new Category("Bundles"));
 
@@ -51,7 +51,7 @@ class ProductRepositoryTest {
 
     @Test
     void shouldFindBySkuAndPartnerId() {
-        productRepository.saveAndFlush(newProduct("802999", "PARTNER-A"));
+        productRepository.saveAndFlush(createTestProduct("802999", "PARTNER-A"));
         entityManager.clear();
 
         assertThat(productRepository.findBySkuAndPartnerId("802999", "PARTNER-A")).isPresent();
@@ -60,7 +60,7 @@ class ProductRepositoryTest {
 
     @Test
     void shouldReplaceCategories() {
-        Product product = newProduct("802999", "PARTNER-A");
+        Product product = createTestProduct("802999", "PARTNER-A");
         product.addCategory(new Category("Fruits"));
         productRepository.saveAndFlush(product);
 
@@ -70,22 +70,5 @@ class ProductRepositoryTest {
 
         Product found = productRepository.findBySkuAndPartnerId("802999", "PARTNER-A").orElseThrow();
         assertThat(found.getCategories()).extracting(Category::getName).containsExactly("Bundles");
-    }
-
-    private Product newProduct(String sku, String partnerId) {
-        Product product = new Product();
-        product.setName("Apple Fruit");
-        product.setSku(sku);
-        product.setPrice(new BigDecimal("41238.00"));
-        product.setSpecialPrice(new BigDecimal("35000.00"));
-        product.setSpecialFrom(LocalDate.of(2026, 3, 1));
-        product.setSpecialTo(LocalDate.of(2026, 4, 1));
-        product.setState(ProductState.ACTIVE);
-        product.setBrand("Shelf 3");
-        product.setImageUrl("https://img.example.com/apple.jpg");
-        product.setPartnerId(partnerId);
-        product.setSourceFileName("products_" + partnerId + "_2026-03-23.json");
-        product.setImportedAt(Instant.parse("2026-03-23T10:30:00Z"));
-        return product;
     }
 }
