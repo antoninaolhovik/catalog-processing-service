@@ -18,11 +18,12 @@ shows exactly what one step adds.
 | [`step-03-parser`](https://github.com/antoninaolhovik/catalog-processing-service/tree/step-03-parser) | Parsing layer | Strategy, Resolver, `List<>` injection, `FileFormat` enum, header-based CSV |
 | [`step-04-scanner`](https://github.com/antoninaolhovik/catalog-processing-service/tree/step-04-scanner) | File scanner & mover | `java.nio.file`, `DirectoryStream` + glob, `Files.move`, interfaces for DI |
 | [`step-05-validation`](https://github.com/antoninaolhovik/catalog-processing-service/tree/step-05-validation) | Validation | Bean Validation, Composite + Strategy, `Clock` |
-| `step-06-persistence` | Persistence | Spring Data JPA, upsert, `@Transactional` |
-| `step-07-concurrency` | Concurrent processing | `ExecutorService`, `CompletableFuture`, `@PreDestroy`, `REQUIRES_NEW` |
+| [`step-06-1-schema`](https://github.com/antoninaolhovik/catalog-processing-service/tree/step-06-1-schema) | Step 6.1: DB schema | Flyway baseline + migrations, constraints, `ddl-auto: validate` |
+| `step-06-2-import` | Step 6.2: Persistence | Spring Data JPA, upsert, `@Transactional` |
+| `step-06-3-transactions` | Step 6.3: Transactions | `TransactionTemplate`, `REQUIRES_NEW`, import audit, commit and rollback tests |
+| `step-07-concurrency` | Concurrent processing | `ExecutorService`, `CompletableFuture`, `@PreDestroy`, `REQUIRES_NEW`, move after commit |
 | `step-08-scheduling` | Scheduling & logging | `@Scheduled`, Logback + MDC, sample files |
-| `step-09-db-schema` | DB structure | Flyway migrations, constraints |
-| `step-10-transactions` | Transactions | explicit transaction boundaries, commit and rollback tests |
+| `step-09-brands` | Schema change | expand/contract migration (`brands` table) |
 
 Steps without a link are not written yet.
 
