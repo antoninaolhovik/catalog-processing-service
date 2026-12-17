@@ -56,7 +56,7 @@ class JsonFileParserTest {
         assertThat(product.specialFrom()).isNull();
         assertThat(product.specialTo()).isNull();
         assertThat(product.brand()).isNull();
-        assertThat(product.categories()).isNull();
+        assertThat(product.categories()).isEmpty();
         assertThat(product.imageUrl()).isNull();
     }
 
