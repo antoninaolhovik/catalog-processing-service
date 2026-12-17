@@ -23,4 +23,8 @@ public record ProductDto(@NotBlank String name,
                          String brand,
                          List<String> categories,
                          @URL String imageUrl) {
+
+    public ProductDto {
+        categories = categories == null ? List.of() : categories;
+    }
 }
