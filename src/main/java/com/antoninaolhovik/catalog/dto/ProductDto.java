@@ -16,4 +16,8 @@ public record ProductDto(String name,
                          String brand,
                          List<String> categories,
                          String imageUrl) {
+
+    public ProductDto {
+        categories = categories == null ? List.of() : categories;
+    }
 }
