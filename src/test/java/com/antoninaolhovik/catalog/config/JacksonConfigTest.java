@@ -70,4 +70,21 @@ class JacksonConfigTest {
         assertThat(product.categories()).isEqualTo(List.of("Golden apple Bundles"));
         assertThat(product.imageUrl()).isEqualTo("https://img.example.com/apple.jpg");
     }
+
+    @Test
+    void shouldReadMissingCategoriesAsEmptyList() {
+        String json = """
+                {
+                  "partnerId": "PARTNER-A",
+                  "exportDate": "2026-03-23T10:30:00Z",
+                  "products": [
+                    { "name": "Apple Fruit", "sku": "802999", "price": 10.00, "state": "ACTIVE" }
+                  ]
+                }
+                """;
+
+        ProductExportFileDto dto = primaryMapper.readValue(json, ProductExportFileDto.class);
+
+        assertThat(dto.products().getFirst().categories()).isEmpty();
+    }
 }
